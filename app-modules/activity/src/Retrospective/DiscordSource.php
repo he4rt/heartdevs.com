@@ -584,21 +584,35 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
      * channel_name não), então agrupar por nome é o que junta "Trabalho" numa
      * linha só — e o COUNT DISTINCT do id é o que conta quantas foram.
      *
+     * Um canal renomeado é o caso inverso (channel_id fica, channel_name muda).
+     * Cada linha recebe o último nome do seu channel_id no recorte, e assim
+     * "Trabalho/Working" e "Trabalho/Co-Working" contam como uma arena só.
+     *
      * @return list<array{name: string, joins: int, people: int, xp: int, rooms: int}>
      */
     private function topVoiceChannels(Period $period, SourceFilters $filters): array
     {
+        $latestNameByChannel = Voice::query()
+            ->whereBetween('occurred_at', [$period->since, $period->until])
+            ->whereNotNull('channel_id')
+            ->selectRaw('DISTINCT ON (channel_id) channel_id, channel_name AS latest_name')
+            ->orderBy('channel_id')
+            ->latest('occurred_at');
+
+        $arena = 'COALESCE(latest.latest_name, voice_messages.channel_name)';
+
         return array_values(
             $this->voice($period, $filters)
-                ->whereNotNull('channel_name')
-                ->groupBy('channel_name')
+                ->leftJoinSub($latestNameByChannel, 'latest', 'latest.channel_id', '=', 'voice_messages.channel_id')
+                ->whereNotNull('voice_messages.channel_name')
+                ->groupByRaw($arena)
                 ->orderByRaw(self::JOINS.' DESC')
                 ->limit(self::CHANNEL_LIMIT)
                 ->get([
-                    'channel_name',
+                    DB::raw($arena.' AS channel_name'),
                     DB::raw(self::JOINS.' AS joins'),
                     DB::raw('COUNT(DISTINCT external_identity_id) AS people'),
-                    DB::raw('COUNT(DISTINCT channel_id) AS rooms'),
+                    DB::raw('COUNT(DISTINCT voice_messages.channel_id) AS rooms'),
                     DB::raw('COALESCE(SUM(obtained_experience), 0) AS xp'),
                 ])
                 ->map(fn (Voice $row): array => [
