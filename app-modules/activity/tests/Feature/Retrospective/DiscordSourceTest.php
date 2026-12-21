@@ -128,21 +128,17 @@ it('escopa mensagens por sent_at, não por created_at', function (): void {
     expect(($this->collect)()->isEmpty())->toBeTrue();
 });
 
-it('destaca mensagens com reação e fixadas, e a mais reagida', function (): void {
+it('não usa reação nem fixada importadas pelo ETL no painel de conversas nem no destaque', function (): void {
     $alice = dcIdentity('Alice');
 
-    $top = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 12, 'content' => 'mensagem campeã']);
-    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 0]);
+    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 12, 'content' => 'mensagem campeã']);
     Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-03', 'is_pinned' => true]);
 
     $result = ($this->collect)();
     $messages = dcSlide($result, 'discord.messages');
-    $topMessage = dcSlide($result, 'discord.top_message');
 
-    expect($messages['with_reactions'])->toBe(1)
-        ->and($messages['pinned'])->toBe(1)
-        ->and($topMessage['messages'][0])->toMatchArray(['author' => 'Alice', 'reactions' => 12])
-        ->and($topMessage['messages'][0]['content'])->toBe('mensagem campeã');
+    expect($messages)->not->toHaveKeys(['with_reactions', 'pinned'])
+        ->and(dcSlide($result, 'discord.top_message'))->toBeEmpty();
 });
 
 it('conta as pessoas do papo e aponta o dia mais falante', function (): void {
@@ -186,15 +182,15 @@ it('devolve as 24 horas do histograma de mensagens, inclusive as vazias', functi
         ->and(array_sum(array_column($messages['hours'], 'messages')))->toBe(1);
 });
 
-it('rankeia chatters com o XP e as reações que as mensagens puxaram', function (): void {
+it('rankeia chatters com o XP que as mensagens renderam', function (): void {
     $alice = dcIdentity('Alice');
 
-    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'obtained_experience' => 10, 'reactions_total' => 3]);
-    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-03', 'obtained_experience' => 20, 'reactions_total' => 0]);
+    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'obtained_experience' => 10]);
+    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-03', 'obtained_experience' => 20]);
 
     $messages = dcSlide(($this->collect)(), 'discord.messages');
 
-    expect($messages['chatters'][0])->toMatchArray(['name' => 'Alice', 'messages' => 2, 'xp' => 30, 'reactions' => 3]);
+    expect($messages['chatters'][0])->toBe(['name' => 'Alice', 'messages' => 2, 'xp' => 30]);
 });
 
 it('agrega o board de voz por participantes, XP e canais', function (): void {
@@ -293,37 +289,29 @@ it('aponta o dia mais movimentado do recorte', function (): void {
     expect($voice['peak'])->toMatchArray(['date' => '04/06', 'joins' => 3]);
 });
 
-it('conta novos membros e boosts pelo occurred_at', function (): void {
+it('não gera o slide de novos membros a partir dos eventos importados pelo ETL', function (): void {
     $a = dcIdentity('A');
     $b = dcIdentity('B');
-    $c = dcIdentity('C');
 
     dcMembership($a->id, 'user_join', '2026-06-02');
-    dcMembership($b->id, 'user_join', '2026-06-03');
-    dcMembership($c->id, 'boost_tier_1', '2026-06-03');
-    dcMembership($a->id, 'user_join', '2026-05-01');
+    dcMembership($b->id, 'boost_tier_1', '2026-06-03');
 
-    $newMembers = dcSlide(($this->collect)(), 'discord.new_members');
+    $result = ($this->collect)();
 
-    expect($newMembers['joins'])->toBe(2)
-        ->and($newMembers['boosts'])->toBe(1);
+    expect(dcSlide($result, 'discord.new_members'))->toBeEmpty()
+        ->and(collect($result->headline->metrics)->pluck('label')->all())->not->toContain('Novos membros');
 });
 
-it('agrega reações do recorte por emoji, escopando pelas mensagens do período', function (): void {
+it('não gera o slide nem a métrica de reações a partir das reações importadas pelo ETL', function (): void {
     $alice = dcIdentity('Alice');
 
-    $inPeriod = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 8]);
-    $outside = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-05-01', 'reactions_total' => 50]);
+    $message = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 8]);
+    dcReaction($message->id, 'fire', 8);
 
-    dcReaction($inPeriod->id, 'fire', 3);
-    dcReaction($inPeriod->id, 'heart', 5, emojiId: '123');
-    dcReaction($outside->id, 'tada', 50);
+    $result = ($this->collect)();
 
-    $reactions = dcSlide(($this->collect)(), 'discord.reactions');
-
-    expect($reactions['total'])->toBe(8)
-        ->and($reactions['emojis'][0])->toMatchArray(['name' => 'heart', 'count' => 5, 'custom' => true])
-        ->and($reactions['emojis'][1])->toMatchArray(['name' => 'fire', 'count' => 3, 'custom' => false]);
+    expect(dcSlide($result, 'discord.reactions'))->toBeEmpty()
+        ->and(collect($result->headline->metrics)->pluck('label')->all())->not->toContain('Reações');
 });
 
 it('expõe os chips do cover só para o que teve dado', function (): void {
@@ -345,42 +333,37 @@ it('descreve o catálogo de slides sem tocar o dado', function (): void {
     $catalog = new DiscordSource()->slideCatalog();
 
     expect(collect($catalog)->pluck('kind')->all())
-        ->toBe(['discord.voice_board', 'discord.messages', 'discord.new_members', 'discord.reactions', 'discord.top_message'])
+        ->toBe(['discord.voice_board', 'discord.messages'])
         ->and($catalog[0]->label)->toBe('Voz');
 });
 
-it('oferece mensagens reagidas e pessoas do recorte como candidatos a exclusion', function (): void {
+it('oferece só as pessoas do recorte como candidatas a exclusion', function (): void {
     $alice = dcIdentity('Alice');
 
-    $top = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 9, 'content' => 'compre seguidores']);
-    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-03', 'reactions_total' => 0]);
-    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-05-01', 'reactions_total' => 99]);
+    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 9, 'content' => 'compre seguidores']);
 
     $candidates = new DiscordSource()->exclusionCandidates(Period::of($this->since, $this->until));
 
     $items = collect($candidates)->filter(fn ($candidate): bool => $candidate->kind === ExclusionKind::Item);
     $people = collect($candidates)->filter(fn ($candidate): bool => $candidate->kind === ExclusionKind::Person);
 
-    // Só o que o deck exibe com conteúdo (reagidas) e dentro do recorte.
-    expect($items->pluck('ref')->all())->toBe(['message:'.$top->id])
-        ->and($items->first()->label)->toBe('compre seguidores')
+    expect($items)->toBeEmpty()
         ->and($people->pluck('ref')->all())->toBe(['member:'.$alice->id])
         ->and($people->first()->label)->toBe('Alice');
 });
 
-it('exclusion de mensagem some do destaque e dos números', function (): void {
+it('exclusion de mensagem já salva numa edição some dos números', function (): void {
     $alice = dcIdentity('Alice');
 
-    $spam = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'reactions_total' => 30, 'content' => 'scam']);
-    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-03', 'reactions_total' => 4, 'content' => 'mensagem boa']);
+    $spam = Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-02', 'content' => 'scam']);
+    Message::factory()->create(['external_identity_id' => $alice->id, 'sent_at' => '2026-06-03', 'content' => 'mensagem boa']);
 
     $result = new DiscordSource()->collect(
         Period::of($this->since, $this->until),
         new SourceFilters(exclusions: ['message:'.$spam->id]),
     );
 
-    expect(dcSlide($result, 'discord.messages')['total'])->toBe(1)
-        ->and(dcSlide($result, 'discord.top_message')['messages'][0]['content'])->toBe('mensagem boa');
+    expect(dcSlide($result, 'discord.messages')['total'])->toBe(1);
 });
 
 it('exclusion de pessoa some das mensagens e do board de voz', function (): void {

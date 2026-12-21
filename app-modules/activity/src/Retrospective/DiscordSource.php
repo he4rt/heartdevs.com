@@ -6,15 +6,9 @@ namespace He4rt\Activity\Retrospective;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
-use He4rt\Activity\Message\Enums\MembershipEventKind;
 use He4rt\Activity\Message\Enums\MessageSourceKind;
-use He4rt\Activity\Message\Models\MembershipEvent;
 use He4rt\Activity\Message\Models\Message;
-use He4rt\Activity\Reaction\Models\Reaction;
 use He4rt\Activity\Retrospective\Slides\MessagesSlide;
-use He4rt\Activity\Retrospective\Slides\NewMembersSlide;
-use He4rt\Activity\Retrospective\Slides\ReactionsSlide;
-use He4rt\Activity\Retrospective\Slides\TopMessageSlide;
 use He4rt\Activity\Retrospective\Slides\VoiceBoardSlide;
 use He4rt\Activity\Voice\Models\Voice;
 use He4rt\Community\Retrospective\Contracts\CuratableSource;
@@ -39,7 +33,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Fonte Discord da retrospectiva. Mora no activity (dono do dado: Voice,
- * Message, Reaction, MembershipEvent), não em integration-discord. As tabelas
+ * Message), não em integration-discord. As tabelas
  * são grandes em prod (messages ~2GB), então TODA métrica é agregada em SQL
  * escopada pelo Period; nomes de exibição são resolvidos em PHP apenas para as
  * poucas pessoas do topo de cada ranking. Filtra por sent_at/occurred_at
@@ -88,21 +82,10 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         $voiceHours = $this->voiceByHour($period, $filters);
         $voicePeak = $this->peakVoiceDay($period, $filters);
 
-        $joins = $this->membershipEvents($period, $filters)
-            ->where('kind', MembershipEventKind::UserJoin->value)
-            ->count();
-        $boosts = $this->membershipEvents($period, $filters)
-            ->where('kind', 'like', 'boost%')
-            ->count();
-
-        $totalReactions = $this->totalReactions($period, $filters);
-        $emojis = $this->topEmojis($period, $filters);
-        $topMessages = $this->topMessages($period, $filters);
-
         return new SourceResult(
             key: $this->key(),
             label: $this->label(),
-            headline: $this->headline($messageTotals['total'], $participants, $joins, $totalReactions),
+            headline: $this->headline($messageTotals['total'], $participants),
             slides: $this->slides(
                 voiceTotals: $voiceTotals,
                 channels: $channels,
@@ -114,11 +97,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
                 chatters: $chatters,
                 messageDays: $messageDays,
                 messageHours: $messageHours,
-                joins: $joins,
-                boosts: $boosts,
-                totalReactions: $totalReactions,
-                emojis: $emojis,
-                topMessages: $topMessages,
             ),
         );
     }
@@ -131,9 +109,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         return [
             new SlideDescriptor('discord.voice_board', 'Voz', 'Pessoas em call, XP e canais mais quentes'),
             new SlideDescriptor('discord.messages', 'Conversas', 'Volume de mensagens e quem mais falou'),
-            new SlideDescriptor('discord.new_members', 'Novos membros', 'Entradas e boosts no recorte'),
-            new SlideDescriptor('discord.reactions', 'Reações', 'Total e emojis mais usados'),
-            new SlideDescriptor('discord.top_message', 'Destaque', 'As mensagens mais reagidas (mostra conteúdo)'),
         ];
     }
 
@@ -177,36 +152,10 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         $candidates = Cache::remember(
             'retrospective.candidates.'.$this->key().'.'.$period->cacheKey(),
             now()->addMinutes(5),
-            fn (): array => [...$this->messageCandidates($period), ...$this->memberCandidates($period)],
+            fn (): array => $this->memberCandidates($period),
         );
 
         return $candidates;
-    }
-
-    /**
-     * As mensagens mais reagidas do recorte: são as que o deck exibe com conteúdo
-     * (slide de destaque), então são as que precisam de curadoria — spam e scam
-     * chegam ao topo por reação.
-     *
-     * @return list<ExclusionCandidate>
-     */
-    private function messageCandidates(Period $period): array
-    {
-        $rows = $this->messages($period, new SourceFilters())
-            ->where('reactions_total', '>', 0)
-            ->orderByDesc('reactions_total')
-            ->limit(self::CANDIDATE_LIMIT)
-            ->get(['id', 'external_identity_id', 'content', 'reactions_total']);
-
-        $names = $this->displayNames($this->identityIds($rows));
-
-        return array_values(
-            $rows->map(fn (Message $row): ExclusionCandidate => ExclusionCandidate::item(
-                ref: 'message:'.$row->id,
-                label: (string) str($row->content)->limit(80),
-                hint: ($names[$row->external_identity_id] ?? 'Anônimo').' · '.$row->reactions_total.' reações',
-            ))->all(),
-        );
     }
 
     /**
@@ -231,7 +180,7 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         );
     }
 
-    private function headline(int $messages, int $participants, int $joins, int $reactions): HeadlineMetrics
+    private function headline(int $messages, int $participants): HeadlineMetrics
     {
         $metrics = [];
 
@@ -243,14 +192,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
             $metrics[] = new Metric('Pessoas em call', $participants);
         }
 
-        if ($joins > 0) {
-            $metrics[] = new Metric('Novos membros', $joins);
-        }
-
-        if ($reactions > 0) {
-            $metrics[] = new Metric('Reações', $reactions);
-        }
-
         return new HeadlineMetrics($metrics);
     }
 
@@ -260,13 +201,11 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
      * @param  list<array{name: string, xp: int, joins: int, channels: int}>  $voicePeople
      * @param  list<array{hour: int, joins: int}>  $voiceHours
      * @param  array{date: string, joins: int}|null  $voicePeak
-     * @param  array{total: int, with_reactions: int, pinned: int, people: int}  $messageTotals
+     * @param  array{total: int, people: int}  $messageTotals
      * @param  array{date: string, messages: int}|null  $messagePeak
-     * @param  list<array{name: string, messages: int, xp: int, reactions: int}>  $chatters
+     * @param  list<array{name: string, messages: int, xp: int}>  $chatters
      * @param  list<array{weekday: int, messages: int}>  $messageDays
      * @param  list<array{hour: int, messages: int}>  $messageHours
-     * @param  list<array{name: string, count: int, custom: bool}>  $emojis
-     * @param  list<array{content: string, author: string, reactions: int}>  $topMessages
      * @return list<Slide>
      */
     private function slides(
@@ -280,11 +219,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         array $chatters,
         array $messageDays,
         array $messageHours,
-        int $joins,
-        int $boosts,
-        int $totalReactions,
-        array $emojis,
-        array $topMessages,
     ): array {
         $slides = [];
 
@@ -309,32 +243,18 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
                 chatters: $chatters,
                 days: $messageDays,
                 hours: $messageHours,
-                withReactions: $messageTotals['with_reactions'],
-                pinned: $messageTotals['pinned'],
             );
-        }
-
-        if ($joins > 0 || $boosts > 0) {
-            $slides[] = new NewMembersSlide($joins, $boosts);
-        }
-
-        if ($totalReactions > 0) {
-            $slides[] = new ReactionsSlide($totalReactions, $emojis);
-        }
-
-        if ($topMessages !== []) {
-            $slides[] = new TopMessageSlide($topMessages);
         }
 
         return $slides;
     }
 
     /**
-     * As três métricas que descrevem uma pessoa no Discord: quanto ela falou,
-     * quanto tempo ela sustentou call e quanta reação o que ela escreveu puxou.
+     * As duas métricas que descrevem uma pessoa no Discord: quanto ela falou e
+     * quanto tempo ela sustentou call.
      *
-     * Métrica zerada não entra: "0 reações" ocupa espaço no cartão para dizer que
-     * não há o que dizer.
+     * Métrica zerada não entra: "0 mensagens" ocupa espaço no cartão para dizer
+     * que não há o que dizer.
      *
      * @return list<Metric>
      */
@@ -343,14 +263,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         $messages = $this->messages($period, $filters)
             ->where('external_identity_id', $identityId)
             ->count();
-
-        $reactions = (int) Reaction::query()
-            ->where('reactable_type', 'message')
-            ->whereIn(
-                'reactable_id',
-                $this->messages($period, $filters)->where('external_identity_id', $identityId)->select('id'),
-            )
-            ->sum('count');
 
         $voiceXp = $this->countOf(
             $this->voice($period, $filters)
@@ -361,7 +273,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         $metrics = [
             new Metric('Mensagens', $messages),
             new Metric('XP em call', $voiceXp),
-            new Metric('Reações recebidas', $reactions),
         ];
 
         return array_values(array_filter(
@@ -425,19 +336,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
     }
 
     /**
-     * @return Builder<MembershipEvent>
-     */
-    private function membershipEvents(Period $period, SourceFilters $filters): Builder
-    {
-        return MembershipEvent::query()
-            ->whereBetween('occurred_at', [$period->since, $period->until])
-            ->unless(
-                $this->excludedMembers($filters) === [],
-                fn (Builder $query): Builder => $query->whereNotIn('external_identity_id', $this->excludedMembers($filters)),
-            );
-    }
-
-    /**
      * @return list<string>
      */
     private function excludedMembers(SourceFilters $filters): array
@@ -450,22 +348,18 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
      * do voiceTotals(): messages é a maior tabela do banco e cada agregado a
      * mais seria outra varredura do mesmo recorte.
      *
-     * @return array{total: int, with_reactions: int, pinned: int, people: int}
+     * @return array{total: int, people: int}
      */
     private function messageTotals(Period $period, SourceFilters $filters): array
     {
         $row = $this->messages($period, $filters)
             ->toBase()
             ->selectRaw('COUNT(*) AS total')
-            ->selectRaw('COUNT(*) FILTER (WHERE reactions_total > 0) AS with_reactions')
-            ->selectRaw('COUNT(*) FILTER (WHERE is_pinned) AS pinned')
             ->selectRaw('COUNT(DISTINCT external_identity_id) AS people')
             ->first();
 
         return [
             'total' => $this->countOf($row?->total),
-            'with_reactions' => $this->countOf($row?->with_reactions),
-            'pinned' => $this->countOf($row?->pinned),
             'people' => $this->countOf($row?->people),
         ];
     }
@@ -545,11 +439,10 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
     }
 
     /**
-     * Quem mais conversou: mensagens, XP tirado delas e quanta reação o que a
-     * pessoa escreveu puxou. Só o topo resolve nome (uma query a mais para 8
-     * linhas).
+     * Quem mais conversou: mensagens e XP tirado delas. Só o topo resolve nome
+     * (uma query a mais para 8 linhas).
      *
-     * @return list<array{name: string, messages: int, xp: int, reactions: int}>
+     * @return list<array{name: string, messages: int, xp: int}>
      */
     private function topChatters(Period $period, SourceFilters $filters): array
     {
@@ -561,7 +454,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
                 'external_identity_id',
                 DB::raw('COUNT(*) AS messages'),
                 DB::raw('COALESCE(SUM(obtained_experience), 0) AS xp'),
-                DB::raw('COALESCE(SUM(reactions_total), 0) AS reactions'),
             ]);
 
         $names = $this->displayNames($this->identityIds($rows));
@@ -571,7 +463,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
                 'name' => $names[$row->external_identity_id] ?? 'Anônimo',
                 'messages' => (int) $row->getAttribute('messages'),
                 'xp' => (int) $row->getAttribute('xp'),
-                'reactions' => (int) $row->getAttribute('reactions'),
             ])->all(),
         );
     }
@@ -759,63 +650,6 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         $timezone = config('app.display_timezone');
 
         return is_string($timezone) ? $timezone : 'UTC';
-    }
-
-    private function totalReactions(Period $period, SourceFilters $filters): int
-    {
-        return (int) Reaction::query()
-            ->where('reactable_type', 'message')
-            ->whereIn('reactable_id', $this->messages($period, $filters)->select('id'))
-            ->sum('count');
-    }
-
-    /**
-     * @return list<array{name: string, count: int, custom: bool}>
-     */
-    private function topEmojis(Period $period, SourceFilters $filters): array
-    {
-        return array_values(
-            Reaction::query()
-                ->where('reactable_type', 'message')
-                ->whereIn('reactable_id', $this->messages($period, $filters)->select('id'))
-                ->groupBy('emoji_key', 'emoji_name')
-                ->orderByRaw('SUM("count") DESC')
-                ->limit(10)
-                ->get([
-                    'emoji_key',
-                    'emoji_name',
-                    DB::raw('MAX(emoji_id) AS emoji_id'),
-                    DB::raw('SUM("count") AS total'),
-                ])
-                ->map(fn (Reaction $row): array => [
-                    'name' => $row->emoji_name ?? $row->emoji_key,
-                    'count' => (int) $row->getAttribute('total'),
-                    'custom' => $row->getAttribute('emoji_id') !== null,
-                ])
-                ->all(),
-        );
-    }
-
-    /**
-     * @return list<array{content: string, author: string, reactions: int}>
-     */
-    private function topMessages(Period $period, SourceFilters $filters): array
-    {
-        $rows = $this->messages($period, $filters)
-            ->where('reactions_total', '>', 0)
-            ->orderByDesc('reactions_total')
-            ->limit(3)
-            ->get(['id', 'external_identity_id', 'content', 'reactions_total']);
-
-        $names = $this->displayNames($this->identityIds($rows));
-
-        return array_values(
-            $rows->map(fn (Message $row): array => [
-                'content' => (string) str($row->content)->limit(160),
-                'author' => $names[$row->external_identity_id] ?? 'Anônimo',
-                'reactions' => $row->reactions_total,
-            ])->all(),
-        );
     }
 
     /**
