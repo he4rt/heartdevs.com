@@ -19,9 +19,6 @@ export default defineConfig({
             ],
             refresh: true,
             fonts: [
-                bunny('Instrument Sans', {
-                    weights: [400, 500, 600],
-                }),
                 bunny('Nunito', {
                     weights: [400, 600, 700],
                 }),
@@ -42,9 +39,6 @@ export default defineConfig({
                         { src: 'app-modules/he4rt/resources/fonts/satoshi/Satoshi-Medium.woff2', weight: 500 },
                         { src: 'app-modules/he4rt/resources/fonts/satoshi/Satoshi-Bold.woff2', weight: 700 },
                     ],
-                }),
-                local('Fira-Code', {
-                    src: 'app-modules/he4rt/resources/fonts/fira-code/FiraCode-Regular.ttf',
                 }),
             ],
         }),

@@ -1,4 +1,8 @@
 @layer base {
+    :root {
+        --font-family-mono: 'JetBrains Mono';
+    }
+
     * {
         @apply border-outline-high outline-outline-high/50;
     }

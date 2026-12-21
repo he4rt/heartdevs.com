@@ -1,5 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Saira:ital,wght@0,400;0,500;0,600;0,700;0,800;1,600;1,700;1,800&family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@400;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Poppins:wght@500;600;700&family=Permanent+Marker&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Poppins:wght@500;600;700&display=swap');
 @import 'tailwindcss' source('../');
 
 @theme {
@@ -29,7 +29,6 @@
 
     --font-pub-cond: 'Barlow Condensed', sans-serif;
     --font-pub-sans: 'Poppins', sans-serif;
-    --font-pub-marker: 'Permanent Marker', cursive;
 
     --color-pub-asphalt: #0b0b09;
     --color-pub-yellow: #f3c506;
