@@ -335,8 +335,8 @@ final class DiscordRetrospectiveSeeder extends Seeder
     }
 
     /**
-     * A mensagem de golpe, campeã de reação: é o topo de messageCandidates() e do
-     * slide de destaque ao mesmo tempo.
+     * A mensagem de golpe, campeã de reação. A retro não usa mais reação, então
+     * ela não é isca de curadoria: fica só como dado do Discord.
      *
      * @param  array{since: CarbonImmutable, until: CarbonImmutable}  $spotlight
      * @param  list<array{id: string, weight: int}>  $members
@@ -348,8 +348,6 @@ final class DiscordRetrospectiveSeeder extends Seeder
         // Piso acima do teto de qualquer mensagem comum (4 emojis × 15): garante o
         // topo por reação em vez de depender de sorte no sorteio.
         $reactions = $this->reactionsFor($id, floor: 80);
-
-        $this->baits[] = 'message:'.$id;
 
         return [
             $this->message(

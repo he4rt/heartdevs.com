@@ -40,7 +40,7 @@ final readonly class UtmParameters
      * 2. the query the visitor sent to the short URL
      * 3. the UTM configured on the link, which fills only what is missing
      *
-     * @param  array<string, mixed>  $incoming  query sent to the short URL
+     * @param  array<array-key, mixed>  $incoming  query sent to the short URL
      */
     public function appendTo(string $destination, array $incoming = []): string
     {

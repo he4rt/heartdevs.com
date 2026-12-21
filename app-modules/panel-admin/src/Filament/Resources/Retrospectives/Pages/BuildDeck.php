@@ -512,7 +512,7 @@ class BuildDeck extends Page
                 ->openUrlInNewTab(),
 
             DeleteAction::make()
-                ->record(fn (): Retrospective => $this->getRetrospective())
+                ->record($this->getRetrospective())
                 ->successRedirectUrl(RetrospectiveResource::getUrl('index')),
         ];
     }

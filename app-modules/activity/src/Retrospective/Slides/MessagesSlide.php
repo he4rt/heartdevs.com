@@ -16,14 +16,12 @@ final readonly class MessagesSlide implements Slide
     /**
      * @param  int  $people  pessoas distintas que mandaram mensagem
      * @param  array{date: string, messages: int}|null  $peak  o dia mais falante
-     * @param  list<array{name: string, messages: int, xp: int, reactions: int}>  $chatters
+     * @param  list<array{name: string, messages: int, xp: int}>  $chatters
      * @param  list<array{weekday: int, messages: int}>  $days  sempre as 7 posições (ISO: 1 = segunda)
      * @param  list<array{hour: int, messages: int}>  $hours  sempre as 24 posições
      */
     public function __construct(
         private int $total,
-        private int $withReactions,
-        private int $pinned,
         private int $people,
         private ?array $peak,
         private array $chatters,
@@ -39,11 +37,9 @@ final readonly class MessagesSlide implements Slide
     /**
      * @return array{
      *     total: int,
-     *     with_reactions: int,
-     *     pinned: int,
      *     people: int,
      *     peak: array{date: string, messages: int}|null,
-     *     chatters: list<array{name: string, messages: int, xp: int, reactions: int}>,
+     *     chatters: list<array{name: string, messages: int, xp: int}>,
      *     days: list<array{weekday: int, messages: int}>,
      *     hours: list<array{hour: int, messages: int}>,
      * }
@@ -52,8 +48,6 @@ final readonly class MessagesSlide implements Slide
     {
         return [
             'total' => $this->total,
-            'with_reactions' => $this->withReactions,
-            'pinned' => $this->pinned,
             'people' => $this->people,
             'peak' => $this->peak,
             'chatters' => $this->chatters,

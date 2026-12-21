@@ -1892,6 +1892,10 @@
     align-items: center;
     gap: 6px;
 }
+.retro .vb-panel.is-pair .vb-rank-row,
+.retro .vb-panel.is-pair .vb-rank-legend {
+    grid-template-columns: 1.8rem minmax(0, 1fr) 3.6rem 3.6rem;
+}
 .retro .vb-rank-row {
     padding: 4px 0;
     border-bottom: 1px solid var(--border);

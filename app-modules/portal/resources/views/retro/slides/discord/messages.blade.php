@@ -1,8 +1,8 @@
 @php
     /*
      | Props vêm do MessagesSlide, mas um snapshot congelado antes deste painel
-     | existir só traz total/with_reactions/pinned/chatters — daí os defaults.
-     | O deck publicado continua abrindo; republicar preenche o resto.
+     | existir só traz total/chatters — daí os defaults. O deck publicado
+     | continua abrindo; republicar preenche o resto.
      */
     $people ??= 0;
     $peak ??= null;
@@ -38,14 +38,6 @@
                     <span>Pessoas no papo</span>
                 </div>
             @endif
-            <div class="vb-total">
-                <b>{{ $fmt($with_reactions) }}</b>
-                <span>Com reação</span>
-            </div>
-            <div class="vb-total">
-                <b>{{ $fmt($pinned) }}</b>
-                <span>Fixadas</span>
-            </div>
             @if ($peak)
                 <div class="vb-total">
                     <b>{{ $fmt($peak['messages']) }}</b>
@@ -78,11 +70,11 @@
             @endif
 
             @if (count($chatters))
-                <div class="vb-panel">
+                <div class="vb-panel is-pair">
                     <span class="vb-title">Quem segurou o papo</span>
 
                     <div class="vb-rank-legend">
-                        <span></span><span></span><span>Msgs</span><span>Reações</span><span>XP</span>
+                        <span></span><span></span><span>Msgs</span><span>XP</span>
                     </div>
 
                     <ol class="vb-rank">
@@ -91,7 +83,6 @@
                                 <span class="vb-rank-n">{{ str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT) }}</span>
                                 <span class="vb-rank-name">{{ $chatter['name'] }}</span>
                                 <span class="vb-rank-xp">{{ $fmt($chatter['messages']) }}</span>
-                                <span class="vb-rank-meta">{{ $fmt($chatter['reactions'] ?? 0) }}</span>
                                 <span class="vb-rank-meta">{{ $fmt($chatter['xp'] ?? 0) }}</span>
                             </li>
                         @endforeach

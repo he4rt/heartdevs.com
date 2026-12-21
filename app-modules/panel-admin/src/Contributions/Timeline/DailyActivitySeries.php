@@ -131,7 +131,7 @@ final readonly class DailyActivitySeries
             ->selectRaw('COUNT(DISTINCT external_identity_id) AS people')
             ->selectRaw('COALESCE(SUM(obtained_experience), 0) AS xp')
             // Mensagem sem `source_kind` é anterior à coluna: conta como gente.
-            ->whereRaw('(source_kind IS NULL OR source_kind <> ?)', [MessageSourceKind::Bot->value]);
+            ->whereRaw('(source_kind IS NULL OR source_kind = ?)', [MessageSourceKind::User->value]);
 
         return $this->keyByDay($query->get(), fn (array $row): MessageDay => new MessageDay(
             messages: $this->int($row['messages'] ?? null),

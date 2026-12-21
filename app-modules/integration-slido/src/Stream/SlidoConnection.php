@@ -44,7 +44,7 @@ final class SlidoConnection
             return;
         }
 
-        (new Connector($this->loop))($this->session->streamUrl(), [], ['Origin' => self::ORIGIN])->then(
+        new Connector($this->loop)($this->session->streamUrl(), [], ['Origin' => self::ORIGIN])->then(
             function (WebSocket $socket): void {
                 if ($this->isClosed) {
                     $socket->close();

@@ -117,7 +117,7 @@
                                 g.save();
                                 g.textAlign = 'center';
                                 g.textBaseline = 'middle';
-                                g.font = '700 10px Inter, ui-sans-serif, system-ui, sans-serif';
+                                g.font = '700 10px "Inter Variable", ui-sans-serif, system-ui, sans-serif';
                                 g.fillStyle = '#2d2a36';
                                 meta.data.forEach((element, i) => {
                                     const raw = chart.data.datasets[0].data[i];

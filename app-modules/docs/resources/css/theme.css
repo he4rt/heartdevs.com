@@ -38,6 +38,8 @@
 }
 
 @theme {
+    --font-sans: Nunito, ui-sans-serif, system-ui, sans-serif;
+
     --color-zinc-50: var(--gray-50);
     --color-zinc-100: var(--gray-100);
     --color-zinc-200: var(--gray-200);
