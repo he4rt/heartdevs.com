@@ -304,13 +304,13 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
         if ($messageTotals['total'] > 0) {
             $slides[] = new MessagesSlide(
                 total: $messageTotals['total'],
-                withReactions: $messageTotals['with_reactions'],
-                pinned: $messageTotals['pinned'],
                 people: $messageTotals['people'],
                 peak: $messagePeak,
                 chatters: $chatters,
                 days: $messageDays,
                 hours: $messageHours,
+                withReactions: $messageTotals['with_reactions'],
+                pinned: $messageTotals['pinned'],
             );
         }
 
@@ -380,10 +380,10 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
     }
 
     /**
-     * Base de mensagens do recorte. hideBots derruba source_kind='bot' mas mantém
-     * linhas históricas com source_kind nulo. As exclusions entram aqui (e não na
-     * composição) porque mexem no dado: o que é excluído some dos slides e também
-     * dos números (ADR-0001).
+     * Base de mensagens do recorte. hideBots mantém só source_kind='user' (bot,
+     * webhook e app saem) e as linhas históricas com source_kind nulo. As
+     * exclusions entram aqui (e não na composição) porque mexem no dado: o que é
+     * excluído some dos slides e também dos números (ADR-0001).
      *
      * @return Builder<Message>
      */
@@ -398,7 +398,7 @@ final class DiscordSource implements CuratableSource, MeasuresPerson, Retrospect
                 $filters->hideBots,
                 fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
                     $inner->whereNull('source_kind')
-                        ->orWhere('source_kind', '!=', MessageSourceKind::Bot->value);
+                        ->orWhere('source_kind', MessageSourceKind::User->value);
                 }),
             )
             ->when(
