@@ -161,11 +161,11 @@ class RegisterSubscriptionsAction extends Action
 
             $group = match (true) {
                 str_starts_with($type->value, 'stream.') => 'stream',
-                in_array($type->value, ['channel.update', 'channel.follow']) => 'channel_core',
+                in_array($type->value, ['channel.update', 'channel.follow'], strict: true) => 'channel_core',
                 str_starts_with($type->value, 'channel.subscribe')
                     || str_starts_with($type->value, 'channel.subscription')
-                    || in_array($type->value, ['channel.cheer', 'channel.raid']) => 'monetization',
-                in_array($type->value, ['channel.ban', 'channel.unban', 'channel.moderator.add', 'channel.moderator.remove', 'channel.shield_mode.begin', 'channel.shield_mode.end']) => 'moderation',
+                    || in_array($type->value, ['channel.cheer', 'channel.raid'], strict: true) => 'monetization',
+                in_array($type->value, ['channel.ban', 'channel.unban', 'channel.moderator.add', 'channel.moderator.remove', 'channel.shield_mode.begin', 'channel.shield_mode.end'], strict: true) => 'moderation',
                 str_starts_with($type->value, 'channel.poll.')
                     || str_starts_with($type->value, 'channel.prediction.')
                     || str_starts_with($type->value, 'channel.channel_points') => 'engagement',
